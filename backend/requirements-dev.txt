@@ -1,0 +1,16 @@
+-r requirements.txt
+
+# Testing extras
+pytest-cov==6.0.0
+
+# Linting
+flake8==7.1.1
+flake8-bugbear==24.10.31
+flake8-comprehensions==3.16.0
+
+# Formatting
+black==24.10.0
+
+# Type checking
+mypy==1.13.0
+types-requests==2.32.0.20241016

@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Prism.js syntax theme (dark-friendly Tomorrow Night) ─────────────── */
+@layer base {
+  .code-editor code[class*='language-'],
+  .code-editor pre[class*='language-'] {
+    @apply font-mono text-sm leading-relaxed;
+    color: #abb2bf;
+    text-shadow: none;
+  }
+
+  .token.comment,
+  .token.prolog,
+  .token.doctype,
+  .token.cdata { color: #5c6370; }
+
+  .token.punctuation { color: #abb2bf; }
+
+  .token.property,
+  .token.tag,
+  .token.boolean,
+  .token.number,
+  .token.constant,
+  .token.symbol { color: #d19a66; }
+
+  .token.selector,
+  .token.attr-name,
+  .token.string,
+  .token.char,
+  .token.builtin { color: #98c379; }
+
+  .token.operator,
+  .token.entity,
+  .token.url,
+  .token.variable { color: #56b6c2; }
+
+  .token.keyword { color: #c678dd; }
+
+  .token.function { color: #61afef; }
+
+  .token.class-name { color: #e5c07b; }
+
+  .token.regex,
+  .token.important { color: #e06c75; }
+}
+
+/* ── Scrollbar (non-Firefox) ──────────────────────────────────────────── */
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    @apply bg-slate-300 dark:bg-slate-600 rounded-full;
+  }
+}

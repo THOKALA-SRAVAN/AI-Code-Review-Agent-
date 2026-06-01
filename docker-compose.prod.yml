@@ -1,0 +1,158 @@
+# Production deployment — PostgreSQL, external Redis, optimised images, no hot-reload
+# Usage: docker compose -f docker-compose.prod.yml up -d
+#
+# Required secrets (set in Railway / Render / your host's env):
+#   DATABASE_URL, REDIS_URL, SECRET_KEY, OLLAMA_URL, ALLOWED_ORIGINS
+
+name: ai-review-prod
+
+services:
+
+  # ── FastAPI backend ──────────────────────────────────────────────────────────
+  fastapi:
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_REPO:-yourorg/ai-review}/backend:${IMAGE_TAG:-latest}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL:      "${DATABASE_URL}"
+      REDIS_URL:         "${REDIS_URL}"
+      OLLAMA_URL:        "${OLLAMA_URL:-http://ollama:11434}"
+      ENVIRONMENT:       "production"
+      DEBUG:             "false"
+      SECRET_KEY:        "${SECRET_KEY}"
+      WORKERS:           "${WORKERS:-2}"
+      ALLOWED_ORIGINS:   "${ALLOWED_ORIGINS:-https://yourdomain.com}"
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+      - --workers
+      - "${WORKERS:-2}"
+      - --log-level
+      - info
+      - --no-access-log
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=8)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 40s
+      retries: 3
+
+  # ── Nginx + built frontend ───────────────────────────────────────────────────
+  frontend:
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_REPO:-yourorg/ai-review}/frontend:${IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Empty → requests hit same origin, nginx proxies /api/ to fastapi
+        VITE_API_BASE_URL: ""
+    ports:
+      - "80:80"
+    depends_on:
+      fastapi:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+
+  # ── PostgreSQL ───────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER:     "${POSTGRES_USER:-reviewer}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_DB:       "${POSTGRES_DB:-reviews}"
+    volumes:
+      # Named volume — Railway / Render attach a persistent disk here
+      - postgres_prod_data:/var/lib/postgresql/data
+    # Postgres is an internal service — no host-port exposure in prod
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-reviewer} -d ${POSTGRES_DB:-reviews}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+    command:
+      - postgres
+      # Write-ahead log for durability; tune for your hardware
+      - -c
+      - max_connections=50
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - wal_level=replica
+
+  # ── Redis ────────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    # AOF persistence so the cache survives container restarts
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb",
+              "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_prod_data:/data
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 160M
+
+  # ── Ollama (self-hosted LLM — omit if using an external provider) ────────────
+  ollama:
+    image: ollama/ollama:latest
+    expose:
+      - "11434"
+    volumes:
+      - ollama_prod_models:/root/.ollama
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 8G  # adjust to fit your model (codellama needs ~4-8 GB)
+
+volumes:
+  postgres_prod_data:
+    # Uncomment the driver_opts block to map to a Railway / Render mount path:
+    # driver: local
+    # driver_opts:
+    #   type: none
+    #   o: bind
+    #   device: /mnt/data/postgres
+  redis_prod_data:
+  ollama_prod_models:

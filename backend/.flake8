@@ -1,0 +1,10 @@
+[flake8]
+max-line-length = 88
+extend-ignore =
+    # E501: Black enforces 88-char lines; let it own line length
+    E501,
+    # B008: FastAPI's Depends/Query/Header in defaults is intentional
+    B008,
+per-file-ignores =
+    # conftest.py must set env vars before any app import; order is intentional
+    app/tests/conftest.py:E402

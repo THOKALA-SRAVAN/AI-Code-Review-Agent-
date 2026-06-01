@@ -1,0 +1,14 @@
+# Vite development server — hot-module-reload, source volumes mounted at runtime
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Install deps in a separate layer so they cache when only source changes
+COPY package*.json ./
+RUN npm ci
+
+# Source is bind-mounted at runtime (docker-compose.yml) — COPY not needed here
+EXPOSE 5173
+
+# --host 0.0.0.0 binds to all interfaces so the container port is reachable
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
